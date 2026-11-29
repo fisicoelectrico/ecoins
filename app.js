@@ -300,7 +300,7 @@ function vCalendario() {
       <div class="legend">
         <span><i style="background:#fff;border:1px solid #7FBF99"></i>Disponible</span>
         <span><i style="background:var(--red-l)"></i>Festivo</span>
-        <span><i style="background:var(--orange-l)"></i>Semana festiva o día siguiente</span>
+        <span><i style="background:var(--orange-l)"></i>Semana con festivo</span>
         <span><i style="background:var(--violet-l)"></i>Bloqueo, diciembre o cupo lleno</span>
         <span><i style="background:var(--gray-l)"></i>No elegible</span>
       </div>
@@ -452,7 +452,6 @@ function vAdminCalendario() {
       <section class="card stack"><h2>Reglas automáticas</h2>
         <label class="check"><input type="checkbox" checked disabled><span><b>Festivos nacionales y fines de semana</b><span class="small" style="display:block">Siempre activos.</span></span></label>
         ${tog('bloquear_semana_festiva', 'Semana completa con festivo', 'Si la semana tiene festivo, no se elige ningún día de esa semana.')}
-        ${tog('bloquear_post_festivo', 'Día hábil siguiente a un festivo', 'Ej.: el lunes después de Semana Santa.')}
         ${tog('bloquear_diciembre', 'Diciembre completo', 'Cierre colectivo que se repone durante el año.')}
         <div class="grid g2">${num('cupo_por_proceso', 'Personas libres por proceso el mismo día')}${num('anticipacion_habiles', 'Días hábiles de anticipación')}${num('costo_dia', 'E-coins por día completo')}${num('costo_medio', 'E-coins por medio día')}${num('tope_mensual', 'Tope de e-coins por persona al mes')}${num('min_canje_dinero', 'Mínimo para canje en dinero')}${num('valor_ecoin', 'Valor del e-coin en pesos')}</div>
         <button class="btn" data-act="guardar-cfg">Guardar reglas</button>

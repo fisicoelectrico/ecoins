@@ -21,7 +21,7 @@ Complementa la dinámica de Empleado del Mes y Líder del Mes.
 | Finalista anual sin premio mayor | 16 |
 
 1 e-coin = 1 hora libre o $10.000 (configurable). Día completo = 8, medio día = 4.
-No se pueden elegir festivos, semanas con festivo, el día hábil siguiente a un festivo, diciembre,
+No se puede pedir ningún día de una semana que tenga festivo, ni en diciembre,
 fines de semana ni los bloqueos de la empresa. Hay cupo por proceso y anticipación mínima.
 
 ## Arquitectura

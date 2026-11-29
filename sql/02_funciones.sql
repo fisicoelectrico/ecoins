@@ -73,23 +73,18 @@ $$;
 create or replace function public.ec__dia_estado(p_persona uuid, d date, out estado text, out motivo text)
 language plpgsql stable security definer set search_path = public as $$
 declare
-  per ec_personas; prev date; f record; b record; n int;
+  per ec_personas; f record; b record; n int;
 begin
   select * into per from ec_personas where id = p_persona;
   if d <= current_date then estado := 'pasado'; motivo := 'La fecha ya pasó.'; return; end if;
   if extract(isodow from d) >= 6 then estado := 'wk'; motivo := 'Fin de semana: solo se eligen días de lunes a viernes.'; return; end if;
   select * into f from ec_festivos fe where fe.fecha = d;
-  if found then estado := 'fest'; motivo := 'Festivo: ' || f.nombre || '.'; return; end if;
+  if found then estado := 'fest'; motivo := 'Festivo (' || f.nombre || '): en una semana con festivo no se pueden pedir días.'; return; end if;
   if ec__cfg_bool('bloquear_diciembre') and extract(month from d) = 12 then
     estado := 'dic'; motivo := 'Diciembre no se puede elegir (cierre colectivo).'; return; end if;
   if ec__cfg_bool('bloquear_semana_festiva') and exists(
       select 1 from ec_festivos fe where fe.fecha between date_trunc('week', d)::date and date_trunc('week', d)::date + 6) then
-    estado := 'sem'; motivo := 'Semana con festivo: no se puede elegir ningún día de esa semana.'; return; end if;
-  if ec__cfg_bool('bloquear_post_festivo') then
-    prev := d - 1;
-    while extract(isodow from prev) >= 6 loop prev := prev - 1; end loop;
-    if ec__es_festivo(prev) then estado := 'post'; motivo := 'Día hábil siguiente a un festivo.'; return; end if;
-  end if;
+    estado := 'sem'; motivo := 'Semana con festivo: no se puede pedir ningún día de esa semana.'; return; end if;
   select * into b from ec_bloqueos bl where d between bl.desde and bl.hasta and (bl.proceso is null or bl.proceso = per.proceso) order by bl.id limit 1;
   if found then estado := 'emp'; motivo := 'Bloqueado por la empresa: ' || b.motivo || '.'; return; end if;
   if d < ec__sumar_habiles(current_date, ec__cfg_int('anticipacion_habiles')) then

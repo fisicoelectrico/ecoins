@@ -87,5 +87,5 @@ insert into public.ec_conceptos(id, nombre, cantidad, orden) values
 
 insert into public.ec_config(clave, valor) values
  ('valor_ecoin','10000'), ('costo_dia','8'), ('costo_medio','4'), ('cupo_por_proceso','1'), ('anticipacion_habiles','5'),
- ('tope_mensual','12'), ('min_canje_dinero','10'), ('bloquear_diciembre','true'), ('bloquear_semana_festiva','true'), ('bloquear_post_festivo','true');
+ ('tope_mensual','12'), ('min_canje_dinero','10'), ('bloquear_diciembre','true'), ('bloquear_semana_festiva','true');
 -- Festivos: copia de public.festivos desde 2026 + Virgen de Chiquinquirá (Ley 2578 de 2026) trasladado por Ley Emiliani.
