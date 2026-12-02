@@ -144,3 +144,27 @@ tr.sel td{background:var(--green-l)}
 .modal-card{background:#fff;border-radius:16px;padding:20px;width:100%;max-width:460px;max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:14px}
 .spin{display:inline-block;width:18px;height:18px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
+
+/* Asignación múltiple y por lotes (dic 2026) */
+.chip.multi{justify-content:flex-start}
+.chip.multi .txt{flex:1;text-align:left}
+.chip .box{width:22px;height:22px;flex-shrink:0;border-radius:6px;border:2px solid #9AA69F;background:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px}
+.chip.on .box{background:var(--green);border-color:var(--green);color:#fff}
+.chip .nota{display:block;font-size:12px;font-weight:500;color:var(--orange)}
+.chip:disabled{opacity:1;border:1px dashed #D3D9D2;background:var(--bg);color:var(--gray)}
+.chips.h{flex-direction:row;flex-wrap:wrap}
+.chip.pill-chip{border-radius:22px;gap:8px}
+.preview.col{flex-direction:column;align-items:stretch;gap:6px}
+.preview .tot{border-top:1px solid var(--amber-b);padding-top:8px;margin-top:2px}
+.paso{width:28px;height:28px;border-radius:50%;background:var(--ink);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex-shrink:0}
+.paso.amber{background:var(--amber);color:var(--ink)}
+tr.bloq td{background:var(--bg);color:var(--gray)}
+tr.click{cursor:pointer}
+.lote-chk{width:22px;height:22px;accent-color:var(--green);cursor:pointer}
+td.aviso{color:var(--orange);font-weight:600}
+td.ok-txt{color:var(--green);font-weight:600}
+main.con-barra{padding-bottom:110px}
+.lote-barra{position:sticky;bottom:0;background:var(--ink);color:#fff;z-index:15}
+.lote-barra-in{max-width:1280px;margin:0 auto;padding:12px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.lote-barra .small{color:#C9D2CC}
+.lote-barra .small b{color:#fff}

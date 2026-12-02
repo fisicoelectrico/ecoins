@@ -5,7 +5,7 @@ Complementa la dinámica de Empleado del Mes y Líder del Mes.
 
 - **Empleado:** ve su saldo, pide días o medios días libres en un calendario que ya bloquea los días no permitidos, pide canjes en dinero y recibe avisos.
 - **Líder:** da el visto bueno operativo a las solicitudes de su proceso.
-- **Gerencia / subgerencia (admin):** asigna e-coins por concepto, registra los resultados de cada mes, aprueba solicitudes, configura reglas, bloqueos y festivos, y administra personas.
+- **Gerencia / subgerencia (admin):** asigna e-coins (varios conceptos a la vez o por lotes a varias personas, sin sustento obligatorio), registra los resultados de cada mes, aprueba solicitudes, configura reglas, bloqueos y festivos, y administra personas.
 
 ## Reglas principales
 

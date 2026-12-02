@@ -11,7 +11,8 @@ const S = {
   me: null,
   admin: null,
   cal: { year: null, month: null, tipo: 'dia', dias: [], sel: null, msg: '' },
-  asg: { persona: null, concepto: 'post', mes: null, filtro: '', proceso: '' },
+  asg: { persona: null, conceptos: [], mes: null, filtro: '', proceso: '' },
+  lote: { concepto: 'post', mes: null, sel: [], proceso: '' },
   lider: [],
   historial: null,
   tard: null,
@@ -58,6 +59,7 @@ const ERR = {
   FINAL_UNA_VEZ_AL_ANIO: 'El bono de finalista ya se cargó este año.',
   TOPE_MENSUAL: 'Supera el tope de e-coins por persona en ese mes.',
   YA_REGISTRADO: 'Ese logro ya está registrado para ese mes.',
+  LOTE_VACIO: 'Marca al menos una persona y un concepto.',
   SALDO_INSUFICIENTE: 'No tienes e-coins suficientes (se descuentan las solicitudes pendientes).',
   MINIMO_DINERO: 'El canje en dinero tiene un mínimo de e-coins.',
   NO_CANCELABLE: 'Esa solicitud ya no se puede cancelar.',
@@ -176,7 +178,7 @@ function header() {
       ${t('avisos', 'Avisos', unread ? ` <span class="badge">${unread}</span>` : '')}
       ${esLiderProceso() ? t('lider', 'Mi proceso', liderPend ? ` <span class="badge">${liderPend}</span>` : '') : ''}
       ${isAdmin() ? `<span class="tab-sep" aria-hidden="true"></span>
-        ${t('admin/saldos', 'Saldos y asignación')}${t('admin/solicitudes', 'Aprobar', pend ? ` <span class="badge">${pend}</span>` : '')}
+        ${t('admin/saldos', 'Saldos y asignación')}${t('admin/lotes', 'Asignar por lotes')}${t('admin/solicitudes', 'Aprobar', pend ? ` <span class="badge">${pend}</span>` : '')}
         ${t('admin/registrar', 'Registrar mes')}${t('admin/calendario', 'Días y reglas')}${t('admin/tardanzas', 'Llegadas tarde')}${t('admin/personas', 'Personas')}${t('admin/historial', 'Historial')}` : ''}
       ${isAdmin() ? t('pin', 'Cambiar PIN') : ''}
     </div></nav>`;
@@ -327,6 +329,24 @@ function vLider() {
 /* ---------- admin ---------- */
 function procesos() { return [...new Set(((S.admin && S.admin.personas) || []).map((p) => p.proceso))].sort((a, b) => a.localeCompare(b)); }
 
+const mesActual = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+/* Poka-yoke en pantalla (el servidor valida igual). Única regla que bloquea: Empleado del Mes no se repite en el año.
+   Si ya lo fue, su postulación se registra sola como postulación de honor. */
+function reglaConcepto(p, id, mes) {
+  if (!p) return { bloqueo: '', nota: '' };
+  const emp = p.emp_mes ? String(p.emp_mes).slice(0, 7) : null;
+  const mismoAnio = String(mes || '').slice(0, 4) === String(new Date().getFullYear());
+  const ganoAntes = !!(emp && mismoAnio && emp < mes);
+  if (id === 'emp' && emp && mismoAnio) return { bloqueo: `Ya fue Empleado del Mes (${fMes(p.emp_mes)}): no se repite en el año`, nota: '' };
+  if (id === 'honor' && !ganoAntes) return { bloqueo: 'Solo para quien ya fue Empleado del Mes este año', nota: '' };
+  if (id === 'post' && ganoAntes) return { bloqueo: '', nota: 'Ya fue Empleado del Mes: se registra como postulación de honor' };
+  return { bloqueo: '', nota: '' };
+}
+function resultadoLote(r) {
+  const nom = (id) => ((S.admin.conceptos.find((c) => c.id === id) || {}).nombre || id);
+  return `<div class="okbox">${r.ok} registro(s) · ${r.ecoins} e-coins.</div>${r.errores.length ? `<div class="card" style="margin-top:8px;padding:12px"><b class="err">${r.errores.length} no se cargaron:</b><div class="list">${r.errores.map((e) => `<div><span class="small">${esc(e.nombre || '')} · ${esc(nom(e.concepto))}</span><span class="small err">${esc(traducir(e.error))}</span></div>`).join('')}</div></div>` : ''}`;
+}
+
 function vAdminSaldos() {
   const A = S.admin, k = A.kpis, g = S.asg;
   const conceptos = A.conceptos.filter((c) => c.activo);
@@ -334,9 +354,13 @@ function vAdminSaldos() {
   const activos = A.personas.filter((p) => p.activo && ganaEcoins(p));
   if (!g.persona && activos.length) g.persona = activos[0].id;
   const per = A.personas.find((p) => p.id === g.persona);
-  const con = conceptos.find((c) => c.id === g.concepto) || conceptos[0];
-  const extra = (g.concepto === 'emp' ? 'post' : g.concepto === 'lidg' ? 'lidc' : null);
-  const extraC = extra ? conceptos.find((c) => c.id === extra) : null;
+  const reglas = Object.fromEntries(conceptos.map((c) => [c.id, reglaConcepto(per, c.id, g.mes)]));
+  g.conceptos = g.conceptos.filter((id) => conceptos.some((c) => c.id === id) && !reglas[id].bloqueo);
+  const elegidos = conceptos.filter((c) => g.conceptos.includes(c.id));
+  const incluidos = [];
+  if (g.conceptos.includes('emp') && !g.conceptos.includes('post') && !g.conceptos.includes('honor')) incluidos.push('post');
+  if (g.conceptos.includes('lidg') && !g.conceptos.includes('lidc')) incluidos.push('lidc');
+  const totalPrev = elegidos.reduce((a, c) => a + c.cantidad, 0);
   const f = g.filtro.toLowerCase();
   const lista = A.personas.filter((p) => ganaEcoins(p) && (!f || p.nombre.toLowerCase().includes(f) || p.documento.includes(f)) && (!g.proceso || p.proceso === g.proceso));
   return `${header()}<main>
@@ -363,16 +387,19 @@ function vAdminSaldos() {
       </section>
       <div class="side stack">
         <form class="card stack" id="f-asg">
-          <div><h2>Asignar e-coins</h2><p class="sub" style="font-size:14px">El monto lo fija el concepto. No hay e-coins regalados.</p></div>
+          <div><h2>Asignar e-coins</h2><p class="sub" style="font-size:14px">El monto lo fija el concepto. Puedes marcar varios a la vez. ¿Muchas personas con el mismo concepto? Usa <a href="#/admin/lotes">Asignar por lotes</a>.</p></div>
           <label class="f">Persona<input class="in" type="search" placeholder="Buscar por nombre o cédula…" data-filtro-select="#sel-persona" aria-label="Buscar persona"><select class="in" id="sel-persona" name="persona" data-inp="persona">${activos.map((p) => `<option value="${p.id}" ${p.id === g.persona ? 'selected' : ''} data-q="${esc((p.nombre + ' ' + p.documento).toLowerCase())}">${esc(p.nombre)} · ${esc(p.proceso)}</option>`).join('')}</select>
             <span class="help">Saldo actual: <b>${per ? per.saldo : 0} e-coins</b></span></label>
-          <fieldset style="border:0;margin:0;padding:0" class="chips"><legend style="font-weight:600;font-size:14px;margin-bottom:8px">Concepto</legend>
-            ${conceptos.map((c) => `<button type="button" class="chip ${c.id === g.concepto ? 'on' : ''}" data-act="concepto" data-id="${c.id}" aria-pressed="${c.id === g.concepto}"><span>${esc(c.nombre)}</span><b>+${c.cantidad}</b></button>`).join('')}
+          <label class="f">Mes del logro<input class="in" type="month" name="mes" value="${g.mes}" max="${mesActual()}" data-inp="mes"></label>
+          <fieldset style="border:0;margin:0;padding:0" class="chips"><legend style="font-weight:600;font-size:14px;margin-bottom:8px">Conceptos · marca todos los que apliquen</legend>
+            ${conceptos.map((c) => { const r = reglas[c.id], on = g.conceptos.includes(c.id); return `<button type="button" class="chip multi ${on ? 'on' : ''}" data-act="concepto" data-id="${c.id}" aria-pressed="${on}" ${r.bloqueo ? 'disabled' : ''}><span class="box" aria-hidden="true">${on ? '✓' : ''}</span><span class="txt">${esc(c.nombre)}${r.bloqueo || r.nota ? `<span class="nota">${esc(r.bloqueo || r.nota)}</span>` : ''}</span><b>+${c.cantidad}</b></button>`; }).join('')}
           </fieldset>
-          <label class="f">Mes del logro<input class="in" type="month" name="mes" value="${g.mes}" max="${new Date().toISOString().slice(0, 7)}" data-inp="mes"></label>
-          <label class="f">Sustento (obligatorio)<textarea class="in" name="sustento" rows="3" placeholder="Hecho verificable: indicador, entrega, error evitado…" required minlength="5"></textarea></label>
-          ${per && con ? `<div class="preview"><div style="font-size:14px">Se cargan a <b>${esc(per.nombre)}</b>${extraC ? `<br><span class="small">Incluye ${esc(extraC.nombre.toLowerCase())} (+${extraC.cantidad}) si no estaba</span>` : ''}</div><div class="num">+${con.cantidad}</div></div>` : ''}
-          <button class="btn block" type="submit" ${per ? '' : 'disabled'}>Registrar e-coins</button>
+          ${per ? `<div class="preview col">
+            ${elegidos.map((c) => `<div class="row between"><span style="font-size:14px">${esc(c.nombre)}</span><b>+${c.cantidad}</b></div>`).join('') || '<span class="small">Marca al menos un concepto.</span>'}
+            ${incluidos.map((id) => { const c = conceptos.find((x) => x.id === id); return c ? `<div class="small">Incluye ${esc(c.nombre.toLowerCase())} (+${c.cantidad}) si no estaba registrado</div>` : ''; }).join('')}
+            <div class="row between tot"><span style="font-size:14px">Se cargan a <b>${esc(per.nombre)}</b></span><span class="num">+${totalPrev}</span></div>
+          </div>` : ''}
+          <button class="btn block" type="submit" ${per && elegidos.length ? '' : 'disabled'}>Registrar ${elegidos.length > 1 ? elegidos.length + ' conceptos' : 'e-coins'}</button>
         </form>
         <form class="card stack" id="f-ajuste">
           <div><h3>Corrección manual</h3><p class="help" style="margin:4px 0 0">Solo para corregir errores. Queda registrada con tu nombre.</p></div>
@@ -383,6 +410,42 @@ function vAdminSaldos() {
       </div>
     </div>
   </main>`;
+}
+
+function vAdminLotes() {
+  const A = S.admin, L = S.lote;
+  if (!L.mes) L.mes = mesActual();
+  const conceptos = A.conceptos.filter((c) => c.activo && c.id !== 'emp' && c.id !== 'lidg');
+  if (!conceptos.some((c) => c.id === L.concepto)) L.concepto = conceptos[0] && conceptos[0].id;
+  const con = conceptos.find((c) => c.id === L.concepto);
+  const soloLideres = L.concepto === 'lidc';
+  const base = A.personas.filter((p) => p.activo && ganaEcoins(p) && (!soloLideres || p.es_lider) && (!L.proceso || p.proceso === L.proceso));
+  const filas = base.map((p) => ({ p, r: reglaConcepto(p, L.concepto, L.mes) }));
+  L.sel = L.sel.filter((id) => filas.some((f) => f.p.id === id && !f.r.bloqueo));
+  const n = L.sel.length, total = n * (con ? con.cantidad : 0);
+  return `${header()}<main class="con-barra">
+    <div><h1>Asignar por lotes</h1><p class="sub">Un concepto a varias personas en un solo registro. Ganador del Empleado y del Líder del Mes se cargan en Saldos o en Registrar mes.</p></div>
+    <section class="card stack"><div class="row" style="gap:10px"><span class="paso">1</span><h2>Concepto y mes</h2></div>
+      <div class="chips h">${conceptos.map((c) => `<button type="button" class="chip pill-chip ${c.id === L.concepto ? 'on' : ''}" data-act="lote-concepto" data-id="${c.id}" aria-pressed="${c.id === L.concepto}"><span>${esc(c.nombre)}</span><b>+${c.cantidad}</b></button>`).join('')}</div>
+      <label class="f" style="max-width:260px">Mes del logro<input class="in" type="month" value="${L.mes}" max="${mesActual()}" data-inp="lote-mes"></label>
+    </section>
+    <section class="card p0">
+      <div class="row between" style="padding:16px"><div class="row" style="gap:10px"><span class="paso">2</span><h2>Personas${soloLideres ? ' · solo líderes' : ''}</h2></div>
+        <div class="row"><label class="sr" for="lp">Proceso</label><select id="lp" class="in" style="width:auto" data-inp="lote-proceso"><option value="">Todos los procesos</option>${procesos().map((p) => `<option ${L.proceso === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>
+        <button type="button" class="btn out-g sm" data-act="lote-todos">Marcar todos los disponibles</button><button type="button" class="btn out sm" data-act="lote-limpiar">Limpiar</button></div></div>
+      <div class="tbl-wrap"><table style="min-width:620px"><thead><tr><th style="width:52px"><span class="sr">Incluir</span></th><th>Persona</th><th>Proceso</th><th class="n">Saldo</th><th>Estado</th></tr></thead><tbody>
+      ${filas.map(({ p, r }) => { const on = L.sel.includes(p.id); return `<tr class="${r.bloqueo ? 'bloq' : 'click'} ${on ? 'sel' : ''}" ${r.bloqueo ? '' : `data-act="lote-fila" data-id="${p.id}"`}>
+        <td><input type="checkbox" class="lote-chk" data-lote-id="${p.id}" ${on ? 'checked' : ''} ${r.bloqueo ? 'disabled' : ''} aria-label="Incluir a ${esc(p.nombre)}"></td>
+        <td><b>${esc(p.nombre)}</b></td><td>${esc(p.proceso)}</td><td class="n num" style="font-weight:700">${p.saldo}</td>
+        <td class="small ${r.bloqueo || r.nota ? 'aviso' : 'ok-txt'}">${esc(r.bloqueo || (on ? (r.nota ? r.nota + ' · ' : '') + `+${con.cantidad} → ${p.saldo + con.cantidad}` : r.nota))}</td></tr>`; }).join('') || '<tr><td colspan="5" class="empty">No hay personas para este filtro.</td></tr>'}
+      </tbody></table></div>
+    </section>
+    <div id="lote-res"></div>
+  </main>
+  <div class="lote-barra"><div class="lote-barra-in">
+    <div class="row" style="gap:10px"><span class="paso amber">3</span><div><b>${esc(con ? con.nombre : '')} · ${fMes(L.mes + '-01')}</b><div class="small">${n} persona(s) × +${con ? con.cantidad : 0} = <b>${total} e-coins</b></div></div></div>
+    <button type="button" class="btn amber" data-act="lote-registrar" ${n ? '' : 'disabled'}>Registrar lote (${n})</button>
+  </div></div>`;
 }
 
 function vAdminSolicitudes() {
@@ -428,7 +491,7 @@ function vAdminRegistrar() {
         <fieldset style="border:0;margin:0;padding:0" class="stack"><legend style="font-weight:600;font-size:14px;margin-bottom:8px">Líderes que cumplieron los criterios · +${(A.conceptos.find((c) => c.id === 'lidc') || {}).cantidad || 2}</legend>
           ${lideres.length ? `<div class="grid g2">${lideres.map((p) => `<label class="check"><input type="checkbox" name="lidc" value="${esc(p.documento)}"><span>${esc(p.nombre)}<span class="small" style="display:block">${esc(p.proceso)}</span></span></label>`).join('')}</div>` : '<p class="help">No hay personas con rol Líder. Asígnalo en Personas.</p>'}
         </fieldset>
-        <label class="f">Sustento general del mes<textarea class="in" name="sustento" rows="2" placeholder="Ej.: Acta del comité de reconocimiento de octubre 2026"></textarea><span class="help">Si lo dejas vacío en meses pasados se usa “Carga retroactiva”.</span></label>
+        <label class="f">Nota del mes (opcional)<input class="in" name="sustento" placeholder="Ej.: Acta del comité de octubre 2026"></label>
         <div class="err" id="mes-err" role="alert"></div>
         <button class="btn" type="submit">Registrar mes</button>
         <div id="mes-res"></div>
@@ -548,6 +611,7 @@ async function render() {
     case 'lider': html = vLider(); break;
     case 'pin': html = vCambiarPin(false); break;
     case 'admin/saldos': html = vAdminSaldos(); break;
+    case 'admin/lotes': html = vAdminLotes(); break;
     case 'admin/solicitudes': html = vAdminSolicitudes(); break;
     case 'admin/registrar': html = vAdminRegistrar(); break;
     case 'admin/calendario': html = vAdminCalendario(); break;
@@ -601,9 +665,12 @@ document.addEventListener('submit', async (ev) => {
   } else if (f.id === 'f-asg') {
     const g = S.asg;
     await busy(btn, async () => {
-      const r = await rpc('ec_admin_asignar', { p_token: S.token, p_persona: g.persona, p_concepto: g.concepto, p_mes: `${g.mes}-01`, p_sustento: fd.get('sustento') });
-      toast(`+${r.agregados} e-coins registrados. Nuevo saldo: ${r.saldo}`);
+      if (!g.conceptos.length) { toast('Marca al menos un concepto.', true); return; }
+      const r = await rpc('ec_admin_asignar_lote', { p_token: S.token, p_personas: [g.persona], p_conceptos: g.conceptos, p_mes: `${g.mes}-01`, p_sustento: null });
+      g.conceptos = [];
       await refrescar(); render();
+      if (r.errores.length) modal(`<h2>Registro parcial</h2>${resultadoLote(r)}<div class="row" style="margin-top:12px"><button class="btn out" type="button" data-act="cerrar">Cerrar</button></div>`);
+      else { const p = S.admin.personas.find((x) => x.id === g.persona); toast(`+${r.ecoins} e-coins registrados${p ? '. Nuevo saldo: ' + p.saldo : ''}`); }
     });
   } else if (f.id === 'f-ajuste') {
     const n = parseInt(fd.get('cant'), 10);
@@ -612,7 +679,7 @@ document.addEventListener('submit', async (ev) => {
       toast(`Corrección aplicada. Nuevo saldo: ${r.saldo}`); await refrescar(); render();
     });
   } else if (f.id === 'f-mes') {
-    const mes = fd.get('mes'), sus = (fd.get('sustento') || '').trim();
+    const mes = fd.get('mes'), sus = (fd.get('sustento') || '').trim() || `Resultados del mes · ${fMes(fd.get('mes') + '-01')}`;
     const filas = [];
     fd.getAll('post').forEach((d) => filas.push({ documento: d, concepto: 'post', mes: `${mes}-01`, sustento: sus }));
     fd.getAll('lidc').forEach((d) => filas.push({ documento: d, concepto: 'lidc', mes: `${mes}-01`, sustento: sus }));
@@ -620,8 +687,6 @@ document.addEventListener('submit', async (ev) => {
     if (fd.get('lidg')) filas.push({ documento: fd.get('lidg'), concepto: 'lidg', mes: `${mes}-01`, sustento: sus });
     const err = $('#mes-err'); err.textContent = '';
     if (!filas.length) { err.textContent = 'Marca al menos un postulado, ganador o líder.'; return; }
-    const curr = new Date(); const esActual = mes === `${curr.getFullYear()}-${String(curr.getMonth() + 1).padStart(2, '0')}`;
-    if (esActual && sus.length < 5) { err.textContent = 'Para el mes actual escribe el sustento (ej.: acta del comité).'; return; }
     await busy(btn, async () => {
       const r = await rpc('ec_admin_importar_logros', { p_token: S.token, p_filas: filas });
       $('#mes-res').innerHTML = resultadoCarga(r);
@@ -732,7 +797,10 @@ document.addEventListener('change', (ev) => {
   const el = ev.target;
   if (el.dataset.inp === 'proceso') { S.asg.proceso = el.value; render(); }
   if (el.dataset.inp === 'persona') { S.asg.persona = el.value; render(); }
-  if (el.dataset.inp === 'mes') { S.asg.mes = el.value; }
+  if (el.dataset.inp === 'mes') { S.asg.mes = el.value; render(); }
+  if (el.dataset.inp === 'lote-mes') { S.lote.mes = el.value; render(); }
+  if (el.dataset.inp === 'lote-proceso') { S.lote.proceso = el.value; render(); }
+  if (el.dataset.loteId) { const L = S.lote, id = el.dataset.loteId; L.sel = el.checked ? [...new Set([...L.sel, id])] : L.sel.filter((x) => x !== id); render(); }
 });
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && !$('#modal').hidden) closeModal();
@@ -777,7 +845,31 @@ document.addEventListener('click', async (ev) => {
   } else if (a === 'vb') {
     await busy(el, async () => { await rpc('ec_visto_bueno', { p_token: S.token, p_id: Number(el.dataset.id) }); toast('Visto bueno registrado'); await refrescar(); render(); });
   } else if (a === 'pick') { S.asg.persona = el.dataset.id; render(); }
-  else if (a === 'concepto') { S.asg.concepto = el.dataset.id; render(); }
+  else if (a === 'concepto') {
+    const id = el.dataset.id, otro = { post: 'honor', honor: 'post' }[id];
+    let c = S.asg.conceptos;
+    c = c.includes(id) ? c.filter((x) => x !== id) : [...c.filter((x) => x !== otro), id];
+    S.asg.conceptos = c; render();
+  }
+  else if (a === 'lote-concepto') { S.lote.concepto = el.dataset.id; render(); }
+  else if (a === 'lote-fila') { if (ev.target.matches('input')) return; const id = el.dataset.id, L = S.lote; L.sel = L.sel.includes(id) ? L.sel.filter((x) => x !== id) : [...L.sel, id]; render(); }
+  else if (a === 'lote-limpiar') { S.lote.sel = []; render(); }
+  else if (a === 'lote-todos') {
+    const L = S.lote, soloLideres = L.concepto === 'lidc';
+    L.sel = S.admin.personas.filter((p) => p.activo && ganaEcoins(p) && (!soloLideres || p.es_lider) && (!L.proceso || p.proceso === L.proceso) && !reglaConcepto(p, L.concepto, L.mes).bloqueo).map((p) => p.id);
+    render();
+  } else if (a === 'lote-registrar') {
+    const L = S.lote;
+    if (!L.sel.length) return;
+    const con = S.admin.conceptos.find((c) => c.id === L.concepto);
+    if (!confirmar(`¿Registrar ${con ? con.nombre : L.concepto} (${fMes(L.mes + '-01')}) a ${L.sel.length} persona(s)?`)) return;
+    await busy(el, async () => {
+      const r = await rpc('ec_admin_asignar_lote', { p_token: S.token, p_personas: L.sel, p_conceptos: [L.concepto], p_mes: `${L.mes}-01`, p_sustento: null });
+      L.sel = []; await refrescar(); render();
+      const box = $('#lote-res'); if (box) box.innerHTML = resultadoLote(r);
+      toast(`Lote registrado: ${r.ecoins} e-coins`, !!r.errores.length && !r.ok);
+    });
+  }
   else if (a === 'aprobar') {
     await busy(el, async () => { await rpc('ec_admin_resolver', { p_token: S.token, p_id: Number(el.dataset.id), p_aprobar: true, p_motivo: null }); toast('Aprobada. Se notificó a la persona.'); await refrescar(); render(); });
   } else if (a === 'rechazar') {
