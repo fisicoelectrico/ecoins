@@ -16,6 +16,8 @@ const S = {
   lider: [],
   historial: null,
   tard: null,
+  imgs: new Set(),
+  rechazoImg: null,
 };
 
 /* ---------- utilidades ---------- */
@@ -76,6 +78,8 @@ const ERR = {
   RANGO_MUY_GRANDE: 'Rango de fechas muy grande.',
   TIPO_INVALIDO: 'Tipo no válido.',
   CLAVE_INVALIDA: 'Configuración no válida.',
+  IMAGEN_MUY_GRANDE: 'La imagen es muy pesada. Prueba con una más pequeña.',
+  IMAGEN_INVALIDA: 'El archivo no es una imagen válida.',
 };
 function traducir(msg) {
   const m = String(msg || '');
@@ -123,7 +127,13 @@ async function busy(btn, fn) {
 }
 
 /* ---------- sesión ---------- */
-async function cargarYo() { S.me = await rpc('ec_yo', { p_token: S.token }); }
+async function cargarYo() {
+  const [me, imgs] = await Promise.all([
+    rpc('ec_yo', { p_token: S.token }),
+    rpc('ec_solicitudes_con_imagen', { p_token: S.token }).catch(() => []),
+  ]);
+  S.me = me; S.imgs = new Set((imgs || []).map(Number));
+}
 async function cargarAdmin() { if (isAdmin()) S.admin = await rpc('ec_admin_resumen', { p_token: S.token }); }
 async function cargarLider() { if (isLider()) S.lider = await rpc('ec_lider_pendientes', { p_token: S.token }); }
 
@@ -196,6 +206,7 @@ const movTxt = (m) => {
   return m.tipo;
 };
 const solTxt = (s) => s.tipo === 'dia' ? 'Día completo' : s.tipo === 'medio' ? 'Medio día' : 'Canje en dinero';
+const btnImg = (id) => `<button class="btn out sm" data-act="ver-img" data-id="${id}">🖼 Ver imagen</button>`;
 const estadoPill = (e) => `<span class="pill ${{ pendiente: 'pend', aprobada: 'ok', rechazada: 'no', cancelada: 'can' }[e]}">${esc(e.charAt(0).toUpperCase() + e.slice(1))}</span>`;
 
 function equivalencia(n) {
@@ -245,7 +256,7 @@ function vSolicitudes() {
     <section class="card">${l.length ? `<div class="list">${l.map((s) => `
       <div><div><b>${solTxt(s)}${s.fecha ? ' · ' + fDate(s.fecha) : ''}</b>
         <div class="small">−${s.costo} e-coins · pedida ${fTs(s.created_at)}${s.motivo ? ' · ' + esc(s.motivo) : ''}</div></div>
-        <div class="row">${estadoPill(s.estado)}${s.estado === 'pendiente' ? `<button class="btn danger sm" data-act="cancelar" data-id="${s.id}">Cancelar</button>` : ''}</div></div>`).join('')}</div>`
+        <div class="row">${S.imgs.has(Number(s.id)) ? btnImg(s.id) : ''}${estadoPill(s.estado)}${s.estado === 'pendiente' ? `<button class="btn danger sm" data-act="cancelar" data-id="${s.id}">Cancelar</button>` : ''}</div></div>`).join('')}</div>`
       : '<div class="empty">No has hecho solicitudes.</div>'}</section></main>`;
 }
 
@@ -467,7 +478,7 @@ function vAdminSolicitudes() {
   return `${header()}<main><div><h1>Aprobar solicitudes</h1><p class="sub">El sistema ya validó festivos, diciembre, bloqueos, cupo y saldo. Tú decides con el contexto del trabajo.</p></div>
     <div class="split"><div class="main stack">${A.pendientes.length ? A.pendientes.map(tarjeta).join('') : '<div class="card empty">No hay solicitudes pendientes.</div>'}</div>
     <aside class="side card"><h2 style="margin-bottom:6px">Resueltas recientemente</h2>${A.recientes.length ? `<div class="list">${A.recientes.map((r) => `
-      <div><div><b style="font-size:14px">${esc(r.nombre)}</b><div class="small">${solTxt(r)}${r.fecha ? ' · ' + fDate(r.fecha) : ''}</div></div>${estadoPill(r.estado)}</div>`).join('')}</div>` : '<div class="empty">Nada todavía.</div>'}</aside></div></main>`;
+      <div><div><b style="font-size:14px">${esc(r.nombre)}</b><div class="small">${solTxt(r)}${r.fecha ? ' · ' + fDate(r.fecha) : ''}</div></div><div class="row">${S.imgs.has(Number(r.id)) ? btnImg(r.id) : ''}${estadoPill(r.estado)}</div></div>`).join('')}</div>` : '<div class="empty">Nada todavía.</div>'}</aside></div></main>`;
 }
 
 function vAdminRegistrar() {
@@ -760,8 +771,13 @@ document.addEventListener('submit', async (ev) => {
     });
   } else if (f.id === 'f-rechazo') {
     await busy(btn, async () => {
-      await rpc('ec_admin_resolver', { p_token: S.token, p_id: Number(f.dataset.id), p_aprobar: false, p_motivo: fd.get('motivo') });
-      closeModal(); toast('Solicitud rechazada'); await refrescar(); render();
+      if (S.rechazoImg) {
+        try { await rpc('ec_admin_rechazar', { p_token: S.token, p_id: Number(f.dataset.id), p_motivo: fd.get('motivo'), p_imagen: S.rechazoImg }); }
+        catch (e) { if (/ec_admin_rechazar|function|schema cache/i.test(e.message)) throw new Error('Falta actualizar la base de datos para adjuntar imágenes (sql/04_imagen_rechazo.sql).'); throw e; }
+      } else {
+        await rpc('ec_admin_resolver', { p_token: S.token, p_id: Number(f.dataset.id), p_aprobar: false, p_motivo: fd.get('motivo') });
+      }
+      S.rechazoImg = null; closeModal(); toast('Solicitud rechazada'); await refrescar(); render();
     });
   }
 });
@@ -873,8 +889,29 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'aprobar') {
     await busy(el, async () => { await rpc('ec_admin_resolver', { p_token: S.token, p_id: Number(el.dataset.id), p_aprobar: true, p_motivo: null }); toast('Aprobada. Se notificó a la persona.'); await refrescar(); render(); });
   } else if (a === 'rechazar') {
+    S.rechazoImg = null;
     modal(`<h2>Rechazar solicitud</h2><form class="stack" id="f-rechazo" data-id="${el.dataset.id}"><label class="f">Motivo (lo verá la persona)<textarea class="in" name="motivo" rows="3" required minlength="3"></textarea></label>
+      <div class="f">Imagen (opcional)
+        <div class="img-drop" id="img-drop" tabindex="0" data-act="img-elegir">
+          <div id="img-vacio"><b>Pega una imagen con Ctrl+V</b><span class="help">o haz clic aquí para elegirla del PC (también puedes arrastrarla)</span></div>
+          <div id="img-lleno" hidden><img id="img-prev" alt="Imagen adjunta"><button type="button" class="btn danger sm" data-act="img-quitar">Quitar imagen</button></div>
+        </div>
+        <input type="file" id="img-file" accept="image/*" hidden>
+        <span class="help" id="img-info"></span>
+      </div>
       <div class="row"><button class="btn danger" type="submit">Rechazar</button><button class="btn out" type="button" data-act="cerrar">Volver</button></div></form>`);
+  } else if (a === 'img-elegir') {
+    if (ev.target.closest('[data-act="img-quitar"]')) return;
+    $('#img-file').click();
+  } else if (a === 'img-quitar') {
+    setRechazoImg(null);
+  } else if (a === 'ver-img') {
+    await busy(el, async () => {
+      const src = await rpc('ec_solicitud_imagen', { p_token: S.token, p_id: Number(el.dataset.id) });
+      if (!src) { toast('Esta solicitud no tiene imagen.', true); return; }
+      modal(`<h2>Imagen adjunta</h2><img class="img-full" src="${esc(src)}" alt="Imagen adjunta al rechazo">
+        <div class="row"><a class="btn out" href="${esc(src)}" download="solicitud-${esc(el.dataset.id)}.jpg">Descargar</a><button class="btn" type="button" data-act="cerrar">Cerrar</button></div>`);
+    });
   } else if (a === 'rachas') {
     await busy(el, async () => { const r = await rpc('ec_admin_calcular_rachas', { p_token: S.token }); toast(r.rachas ? `${r.rachas} rachas nuevas cargadas` : 'No hay rachas nuevas'); await refrescar(); });
   } else if (a === 'guardar-cfg') {
@@ -924,6 +961,59 @@ document.addEventListener('click', async (ev) => {
   }
 });
 function confirmar(msg) { return window.confirm(msg); }
+
+/* ---------- imagen adjunta al rechazo ---------- */
+const IMG_MAX_LADO = 1600;
+const IMG_MAX_CHARS = 2800000; // el servidor acepta hasta 3.000.000
+async function comprimirImagen(file) {
+  if (!file || !/^image\//.test(file.type)) throw new Error('El archivo no es una imagen.');
+  if (file.size > 25 * 1024 * 1024) throw new Error('La imagen pesa más de 25 MB.');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => fail(new Error('No se pudo leer la imagen.')); i.src = url; });
+    let w = img.naturalWidth, h = img.naturalHeight;
+    const k = Math.min(1, IMG_MAX_LADO / Math.max(w, h)); w = Math.round(w * k); h = Math.round(h * k);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h); ctx.drawImage(img, 0, 0, w, h);
+    let q = 0.85, data = c.toDataURL('image/jpeg', q);
+    while (data.length > IMG_MAX_CHARS && q > 0.4) { q -= 0.15; data = c.toDataURL('image/jpeg', q); }
+    if (data.length > IMG_MAX_CHARS) throw new Error(ERR.IMAGEN_MUY_GRANDE);
+    return { data, w, h };
+  } finally { URL.revokeObjectURL(url); }
+}
+function setRechazoImg(r) {
+  S.rechazoImg = r ? r.data : null;
+  const lleno = $('#img-lleno'), vacio = $('#img-vacio'), info = $('#img-info');
+  if (!lleno) return;
+  lleno.hidden = !r; vacio.hidden = !!r;
+  $('#img-prev').src = r ? r.data : '';
+  info.textContent = r ? `${r.w}×${r.h} px · ${Math.round(r.data.length * 0.75 / 1024)} KB` : '';
+  if (!r) $('#img-file').value = '';
+}
+async function adjuntarArchivo(file) {
+  const info = $('#img-info'); if (info) info.textContent = 'Procesando imagen…';
+  try { setRechazoImg(await comprimirImagen(file)); }
+  catch (e) { if (info) info.textContent = ''; toast(e.message, true); }
+}
+document.addEventListener('paste', (ev) => {
+  if (!$('#f-rechazo')) return;
+  const item = Array.from((ev.clipboardData && ev.clipboardData.items) || []).find((i) => i.kind === 'file' && i.type.startsWith('image/'));
+  if (!item) return; // texto normal: se pega en el motivo como siempre
+  ev.preventDefault();
+  adjuntarArchivo(item.getAsFile());
+});
+document.addEventListener('change', (ev) => {
+  if (ev.target.id === 'img-file' && ev.target.files[0]) adjuntarArchivo(ev.target.files[0]);
+});
+document.addEventListener('keydown', (ev) => {
+  if (ev.target.id === 'img-drop' && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); $('#img-file').click(); }
+});
+['dragover', 'dragleave', 'drop'].forEach((t) => document.addEventListener(t, (ev) => {
+  const z = ev.target.closest && ev.target.closest('#img-drop'); if (!z) return;
+  ev.preventDefault();
+  z.classList.toggle('over', t === 'dragover');
+  if (t === 'drop') { const f = Array.from(ev.dataTransfer.files || []).find((x) => x.type.startsWith('image/')); if (f) adjuntarArchivo(f); else toast('Suelta un archivo de imagen.', true); }
+}));
 
 window.addEventListener('hashchange', () => { closeModal(); render(); window.scrollTo(0, 0); });
 document.addEventListener('visibilitychange', async () => {

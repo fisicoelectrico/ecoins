@@ -168,3 +168,11 @@ main.con-barra{padding-bottom:110px}
 .lote-barra-in{max-width:1280px;margin:0 auto;padding:12px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
 .lote-barra .small{color:#C9D2CC}
 .lote-barra .small b{color:#fff}
+/* imagen adjunta al rechazo */
+.img-drop{margin-top:6px;border:2px dashed var(--line);border-radius:12px;padding:16px;text-align:center;cursor:pointer;background:var(--bg);transition:border-color .15s,background .15s}
+.img-drop:hover,.img-drop:focus,.img-drop.over{border-color:var(--green);background:var(--green-l);outline:none}
+.img-drop #img-vacio{display:flex;flex-direction:column;gap:4px;font-size:14px}
+.img-drop #img-lleno{display:flex;flex-direction:column;align-items:center;gap:10px}
+.img-drop [hidden]{display:none!important}
+.img-drop img{max-width:100%;max-height:220px;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.img-full{width:100%;height:auto;border-radius:10px;border:1px solid var(--line)}
