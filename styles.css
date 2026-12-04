@@ -168,3 +168,11 @@ main.con-barra{padding-bottom:110px}
 .lote-barra-in{max-width:1280px;margin:0 auto;padding:12px 16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
 .lote-barra .small{color:#C9D2CC}
 .lote-barra .small b{color:#fff}
+
+.drop{display:block;border:2px dashed var(--line,#cfd8d2);border-radius:12px;padding:16px;text-align:center;cursor:pointer;font-size:14px;color:var(--ink,#1b2a22);margin-top:6px}
+.drop:hover,.drop.on,.drop:focus{border-color:var(--green,#1F6B47);background:var(--green-l,#e6f2ec);outline:none}
+.thumbs{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+.thumb{position:relative;width:96px;height:96px;border-radius:10px;overflow:hidden;border:1px solid var(--line,#cfd8d2)}
+.thumb img{width:100%;height:100%;object-fit:cover}
+.thumb .x{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:18px;line-height:26px;cursor:pointer}
+.adj-full{width:100%;border-radius:10px;border:1px solid var(--line,#cfd8d2)}

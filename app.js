@@ -65,6 +65,9 @@ const ERR = {
   NO_CANCELABLE: 'Esa solicitud ya no se puede cancelar.',
   NO_ENCONTRADA: 'La solicitud ya fue resuelta.',
   MOTIVO_OBLIGATORIO: 'Escribe el motivo.',
+  IMAGEN_INVALIDA: 'La imagen no es válida. Usa JPG, PNG o WEBP.',
+  IMAGEN_MUY_GRANDE: 'La imagen es muy pesada, intenta con otra.',
+  MAX_3_IMAGENES: 'Máximo 3 imágenes por respuesta.',
   DATOS_INCOMPLETOS: 'Faltan datos obligatorios.',
   ROL_INVALIDO: 'Rol no válido.',
   DOCUMENTO_DUPLICADO: 'Ya existe una persona con esa cédula.',
@@ -245,7 +248,7 @@ function vSolicitudes() {
     <section class="card">${l.length ? `<div class="list">${l.map((s) => `
       <div><div><b>${solTxt(s)}${s.fecha ? ' · ' + fDate(s.fecha) : ''}</b>
         <div class="small">−${s.costo} e-coins · pedida ${fTs(s.created_at)}${s.motivo ? ' · ' + esc(s.motivo) : ''}</div></div>
-        <div class="row">${estadoPill(s.estado)}${s.estado === 'pendiente' ? `<button class="btn danger sm" data-act="cancelar" data-id="${s.id}">Cancelar</button>` : ''}</div></div>`).join('')}</div>`
+        <div class="row">${s.adjuntos > 0 ? `<button class="btn out sm" data-act="ver-adj" data-id="${s.id}">🖼 Ver ${s.adjuntos > 1 ? s.adjuntos + ' imágenes' : 'imagen'}</button>` : ''}${estadoPill(s.estado)}${s.estado === 'pendiente' ? `<button class="btn danger sm" data-act="cancelar" data-id="${s.id}">Cancelar</button>` : ''}</div></div>`).join('')}</div>`
       : '<div class="empty">No has hecho solicitudes.</div>'}</section></main>`;
 }
 
@@ -760,7 +763,9 @@ document.addEventListener('submit', async (ev) => {
     });
   } else if (f.id === 'f-rechazo') {
     await busy(btn, async () => {
-      await rpc('ec_admin_resolver', { p_token: S.token, p_id: Number(f.dataset.id), p_aprobar: false, p_motivo: fd.get('motivo') });
+      const args = { p_token: S.token, p_id: Number(f.dataset.id), p_aprobar: false, p_motivo: fd.get('motivo') };
+      if (ADJ.length) args.p_adjuntos = ADJ.slice();
+      await rpc('ec_admin_resolver', args); ADJ = [];
       closeModal(); toast('Solicitud rechazada'); await refrescar(); render();
     });
   }
@@ -873,8 +878,21 @@ document.addEventListener('click', async (ev) => {
   else if (a === 'aprobar') {
     await busy(el, async () => { await rpc('ec_admin_resolver', { p_token: S.token, p_id: Number(el.dataset.id), p_aprobar: true, p_motivo: null }); toast('Aprobada. Se notificó a la persona.'); await refrescar(); render(); });
   } else if (a === 'rechazar') {
+    ADJ = [];
     modal(`<h2>Rechazar solicitud</h2><form class="stack" id="f-rechazo" data-id="${el.dataset.id}"><label class="f">Motivo (lo verá la persona)<textarea class="in" name="motivo" rows="3" required minlength="3"></textarea></label>
+      <div class="f">Imágenes de soporte <span class="help">(opcional, máximo 3)</span>
+        <label class="drop" id="adj-zona" tabindex="0"><input type="file" id="adj-file" accept="image/*" multiple hidden>
+          <b>Pega con Ctrl+V</b> o <u>haz clic para cargar</u> desde tu PC<br><span class="help">También puedes arrastrarlas aquí</span></label>
+        <div class="thumbs" id="adj-thumbs"></div></div>
       <div class="row"><button class="btn danger" type="submit">Rechazar</button><button class="btn out" type="button" data-act="cerrar">Volver</button></div></form>`);
+  } else if (a === 'quitar-img') {
+    ADJ.splice(Number(el.dataset.i), 1); pintarAdj();
+  } else if (a === 'ver-adj') {
+    await busy(el, async () => {
+      const imgs = await rpc('ec_solicitud_adjuntos', { p_token: S.token, p_id: Number(el.dataset.id) });
+      modal(`<h2>Imágenes adjuntas</h2><div class="stack">${imgs.map((d) => `<img class="adj-full" src="${d}" alt="Imagen adjunta a la respuesta">`).join('')}</div>
+        <div class="row" style="margin-top:12px"><button class="btn out" type="button" data-act="cerrar">Cerrar</button></div>`);
+    });
   } else if (a === 'rachas') {
     await busy(el, async () => { const r = await rpc('ec_admin_calcular_rachas', { p_token: S.token }); toast(r.rachas ? `${r.rachas} rachas nuevas cargadas` : 'No hay rachas nuevas'); await refrescar(); });
   } else if (a === 'guardar-cfg') {
@@ -930,3 +948,44 @@ document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState === 'visible' && S.token && S.me) { try { await refrescar(); if (!$('#modal').hidden) return; const a = document.activeElement; if (a && a.matches('input,textarea,select')) return; render(); } catch (e) { /* silencioso */ } }
 });
 render();
+
+// ---- Imágenes adjuntas al rechazar (Ctrl+V, cargar o arrastrar) ----
+let ADJ = [];
+function comprimir(file) {
+  return new Promise((ok, mal) => {
+    const url = URL.createObjectURL(file); const im = new Image();
+    im.onload = () => {
+      const M = 1600, k = Math.min(1, M / Math.max(im.width, im.height));
+      const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); let q = 0.85, d = c.toDataURL('image/jpeg', q);
+      while (d.length > 1900000 && q > 0.4) { q -= 0.15; d = c.toDataURL('image/jpeg', q); }
+      ok(d);
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); mal(new Error('IMAGEN_INVALIDA')); };
+    im.src = url;
+  });
+}
+async function agregarImgs(files) {
+  const lista = [...files].filter((f) => f.type.startsWith('image/'));
+  if (!lista.length) return;
+  for (const f of lista) {
+    if (ADJ.length >= 3) { toast(traducir('MAX_3_IMAGENES'), true); break; }
+    try { ADJ.push(await comprimir(f)); } catch { toast(traducir('IMAGEN_INVALIDA'), true); }
+  }
+  pintarAdj();
+}
+function pintarAdj() {
+  const box = $('#adj-thumbs'); if (!box) return;
+  box.innerHTML = ADJ.map((d, i) => `<div class="thumb"><img src="${d}" alt="Imagen ${i + 1}"><button type="button" class="x" data-act="quitar-img" data-i="${i}" aria-label="Quitar imagen">×</button></div>`).join('');
+  const z = $('#adj-zona'); if (z) z.hidden = ADJ.length >= 3;
+}
+document.addEventListener('paste', (ev) => {
+  if (!$('#adj-zona')) return;
+  const files = [...(ev.clipboardData?.items || [])].filter((it) => it.kind === 'file' && it.type.startsWith('image/')).map((it) => it.getAsFile());
+  if (files.length) { ev.preventDefault(); agregarImgs(files); }
+});
+document.addEventListener('change', (ev) => { if (ev.target.id === 'adj-file') { agregarImgs(ev.target.files); ev.target.value = ''; } });
+document.addEventListener('dragover', (ev) => { if (ev.target.closest?.('#adj-zona')) { ev.preventDefault(); ev.target.closest('#adj-zona').classList.add('on'); } });
+document.addEventListener('dragleave', (ev) => { const z = ev.target.closest?.('#adj-zona'); if (z) z.classList.remove('on'); });
+document.addEventListener('drop', (ev) => { const z = ev.target.closest?.('#adj-zona'); if (z) { ev.preventDefault(); z.classList.remove('on'); agregarImgs(ev.dataTransfer.files); } });
