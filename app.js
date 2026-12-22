@@ -65,6 +65,7 @@ const ERR = {
   NO_CANCELABLE: 'Esa solicitud ya no se puede cancelar.',
   NO_ENCONTRADA: 'La solicitud ya fue resuelta.',
   MOTIVO_OBLIGATORIO: 'Escribe el motivo.',
+  MOV_NO_ANULABLE: 'Este movimiento no se anula aquí: los canjes se manejan en Aprobar y las llegadas tarde en su pestaña.',
   IMAGEN_INVALIDA: 'La imagen no es válida. Usa JPG, PNG o WEBP.',
   IMAGEN_MUY_GRANDE: 'La imagen es muy pesada, intenta con otra.',
   MAX_3_IMAGENES: 'Máximo 3 imágenes por respuesta.',
@@ -586,10 +587,10 @@ async function cargarTard() { S.tard = await rpc('ec_admin_tardanzas', { p_token
 
 function vAdminHistorial() {
   const h = S.historial;
-  return `${header()}<main><div><h1>Historial de movimientos</h1><p class="sub">Últimos 300 movimientos con quién los registró. Sirve de soporte para auditoría.</p></div>
-    <section class="card p0"><div class="tbl-wrap">${h === null ? '<div class="empty"><span class="spin"></span></div>' : `<table style="min-width:760px"><thead><tr><th>Fecha</th><th>Persona</th><th>Movimiento</th><th>Mes logro</th><th class="n">E-coins</th><th>Sustento</th><th>Registró</th></tr></thead><tbody>
+  return `${header()}<main><div><h1>Historial de movimientos</h1><p class="sub">Últimos 300 movimientos con quién los registró. Sirve de soporte para auditoría. Si algo se registró por error (mes o persona equivocada), usa <b>Anular</b>: se borra el registro y la persona recibe un aviso.</p></div>
+    <section class="card p0"><div class="tbl-wrap">${h === null ? '<div class="empty"><span class="spin"></span></div>' : `<table style="min-width:760px"><thead><tr><th>Fecha</th><th>Persona</th><th>Movimiento</th><th>Mes logro</th><th class="n">E-coins</th><th>Sustento</th><th>Registró</th><th></th></tr></thead><tbody>
       ${h.map((m) => `<tr><td class="small">${fTs(m.created_at)}</td><td><b>${esc(m.nombre)}</b><div class="small">${esc(m.proceso)}</div></td><td>${esc(m.concepto_nombre || m.tipo.replace('_', ' '))}</td><td>${m.mes_logro ? fMes(m.mes_logro) : ''}</td>
-        <td class="n ${m.cantidad > 0 ? 'pos' : 'neg'}">${m.cantidad > 0 ? '+' : '−'}${Math.abs(m.cantidad)}</td><td class="small">${esc(m.sustento || '')}</td><td class="small">${esc(m.creado_por || '')}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">Sin movimientos.</td></tr>'}
+        <td class="n ${m.cantidad > 0 ? 'pos' : 'neg'}">${m.cantidad > 0 ? '+' : '−'}${Math.abs(m.cantidad)}</td><td class="small">${esc(m.sustento || '')}</td><td class="small">${esc(m.creado_por || '')}</td><td>${['ganancia', 'ajuste'].includes(m.tipo) ? `<button class="btn danger sm" data-act="anular-mov" data-id="${m.id}" data-txt="${esc(m.nombre + ' · ' + (m.concepto_nombre || 'Corrección') + (m.mes_logro ? ' · ' + fMes(m.mes_logro) : '') + ' · ' + (m.cantidad > 0 ? '+' : '−') + Math.abs(m.cantidad))}">Anular</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">Sin movimientos.</td></tr>'}
     </tbody></table>`}</div></section></main>`;
 }
 
@@ -761,6 +762,11 @@ document.addEventListener('submit', async (ev) => {
       toast(`${r.ok} registradas · ${r.descontadas} con descuento`);
       if (r.errores.length) { const box = $('#tard-res'); if (box) box.innerHTML = `<div class="err">${r.errores.map((e) => `${esc(e.documento || '')} ${esc(e.fecha || '')}: ${esc(traducir(e.error))}`).join('<br>')}</div>`; else toast(traducir(r.errores[0].error), true); }
     });
+  } else if (f.id === 'f-anular') {
+    await busy(btn, async () => {
+      const r = await rpc('ec_admin_movimiento_anular', { p_token: S.token, p_id: Number(f.dataset.id), p_motivo: fd.get('motivo') });
+      closeModal(); toast(`Registro anulado. Nuevo saldo: ${r.saldo} e-coins`); await refrescar(); render();
+    });
   } else if (f.id === 'f-rechazo') {
     await busy(btn, async () => {
       const args = { p_token: S.token, p_id: Number(f.dataset.id), p_aprobar: false, p_motivo: fd.get('motivo') };
@@ -885,6 +891,11 @@ document.addEventListener('click', async (ev) => {
           <b>Pega con Ctrl+V</b> o <u>haz clic para cargar</u> desde tu PC<br><span class="help">También puedes arrastrarlas aquí</span></label>
         <div class="thumbs" id="adj-thumbs"></div></div>
       <div class="row"><button class="btn danger" type="submit">Rechazar</button><button class="btn out" type="button" data-act="cerrar">Volver</button></div></form>`);
+  } else if (a === 'anular-mov') {
+    modal(`<h2>Anular registro</h2><p class="help" style="margin-top:-4px">${el.dataset.txt}</p>
+      <form class="stack" id="f-anular" data-id="${el.dataset.id}"><p>Úsalo solo para registros puestos por error. El movimiento se borra, el saldo se recalcula y la persona recibe un aviso.</p>
+      <label class="f">Motivo (opcional, lo verá la persona)<input class="in" name="motivo" placeholder="Ej.: se registró en diciembre y era noviembre"></label>
+      <div class="row"><button class="btn danger" type="submit">Anular registro</button><button class="btn out" type="button" data-act="cerrar">Volver</button></div></form>`);
   } else if (a === 'quitar-img') {
     ADJ.splice(Number(el.dataset.i), 1); pintarAdj();
   } else if (a === 'ver-adj') {
