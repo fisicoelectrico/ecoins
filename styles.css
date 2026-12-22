@@ -176,3 +176,27 @@ main.con-barra{padding-bottom:110px}
 .thumb img{width:100%;height:100%;object-fit:cover}
 .thumb .x{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:18px;line-height:26px;cursor:pointer}
 .adj-full{width:100%;border-radius:10px;border:1px solid var(--line,#cfd8d2)}
+
+/* Varios meses a la vez */
+.meses{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.mes{min-height:58px;padding:6px 2px;border-radius:10px;border:1px solid #9AA69F;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px}
+.mes b{font-size:15px}
+.mes.on,.celda.on{background:var(--green);border-color:var(--green);color:#fff}
+.mes.reg,.celda.reg{background:var(--green-l);border-color:#B9DAC8;color:var(--green-d)}
+.mes.na{background:var(--bg);border:1px dashed #C9D0C9;color:var(--gray)}
+.mes:disabled,.celda:disabled{opacity:1}
+.t-meses{min-width:1090px}
+.t-meses th,.t-meses td{text-align:center;padding:7px 3px;vertical-align:middle}
+.t-meses th:first-child{text-align:left;padding-left:16px;position:sticky;left:0;z-index:1;min-width:190px}
+.t-meses tbody th{background:#fff;border-top:1px solid var(--line2);white-space:normal;color:var(--ink);font-size:14px}
+.t-meses tbody th .small{display:block;font-weight:400}
+.t-meses th.n,.t-meses td.n{text-align:right;padding-right:16px}
+.celda{width:46px;height:44px;padding:0;border-radius:9px;border:1px solid #9AA69F;background:#fff;font-weight:700;vertical-align:middle}
+.celda.gano{background:var(--amber);border-color:var(--amber);color:var(--ink)}
+.celda.na{background:#E9ECE7;border-color:#E9ECE7;color:var(--gray)}
+.legend i.lg{width:22px;height:22px;border-radius:6px;border:1px solid #9AA69F;background:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;font-style:normal}
+.legend i.lg.on{background:var(--green);border-color:var(--green);color:#fff}
+.legend i.lg.reg{background:var(--green-l);border-color:#B9DAC8;color:var(--green-d)}
+.legend i.lg.gano{background:var(--amber);border-color:var(--amber);color:var(--ink)}
+.legend i.lg.na{background:#E9ECE7;border-color:#E9ECE7;color:var(--gray)}
+@media (max-width:640px){.t-meses th:first-child{min-width:130px;max-width:130px}}
