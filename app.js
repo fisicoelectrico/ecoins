@@ -65,7 +65,9 @@ const ERR = {
   NO_CANCELABLE: 'Esa solicitud ya no se puede cancelar.',
   NO_ENCONTRADA: 'La solicitud ya fue resuelta.',
   MOTIVO_OBLIGATORIO: 'Escribe el motivo.',
-  MOV_NO_ANULABLE: 'Este movimiento no se anula aquí: los canjes se manejan en Aprobar y las llegadas tarde en su pestaña.',
+  MOV_NO_ANULABLE: 'Este movimiento no se anula aquí: los canjes se deshacen con su botón Deshacer y las llegadas tarde en su pestaña.',
+  SOLO_APROBADAS: 'Solo se pueden deshacer solicitudes aprobadas.',
+  DIA_YA_PASO: 'Ese día ya pasó: no se puede deshacer.',
   IMAGEN_INVALIDA: 'La imagen no es válida. Usa JPG, PNG o WEBP.',
   IMAGEN_MUY_GRANDE: 'La imagen es muy pesada, intenta con otra.',
   MAX_3_IMAGENES: 'Máximo 3 imágenes por respuesta.',
@@ -200,7 +202,10 @@ const movTxt = (m) => {
   return m.tipo;
 };
 const solTxt = (s) => s.tipo === 'dia' ? 'Día completo' : s.tipo === 'medio' ? 'Medio día' : 'Canje en dinero';
-const estadoPill = (e) => `<span class="pill ${{ pendiente: 'pend', aprobada: 'ok', rechazada: 'no', cancelada: 'can' }[e]}">${esc(e.charAt(0).toUpperCase() + e.slice(1))}</span>`;
+const estadoPill = (e) => `<span class="pill ${{ pendiente: 'pend', aprobada: 'ok', rechazada: 'no', cancelada: 'can', revertida: 'can' }[e]}">${esc(e === 'revertida' ? 'Deshecha' : e.charAt(0).toUpperCase() + e.slice(1))}</span>`;
+const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const sePuedeDeshacer = (tipo, fecha) => tipo === 'dinero' || tipo === 'canje_dinero' || (!!fecha && String(fecha).slice(0, 10) > hoyISO());
+const btnDeshacer = (id, txt) => `<button class="btn out sm" data-act="revertir" data-id="${id}" data-txt="${esc(txt)}" title="Deshacer la aprobación y devolver los e-coins">↩ Deshacer</button>`;
 
 function equivalencia(n) {
   const dia = cfgN('costo_dia', 8);
@@ -471,7 +476,7 @@ function vAdminSolicitudes() {
   return `${header()}<main><div><h1>Aprobar solicitudes</h1><p class="sub">El sistema ya validó festivos, diciembre, bloqueos, cupo y saldo. Tú decides con el contexto del trabajo.</p></div>
     <div class="split"><div class="main stack">${A.pendientes.length ? A.pendientes.map(tarjeta).join('') : '<div class="card empty">No hay solicitudes pendientes.</div>'}</div>
     <aside class="side card"><h2 style="margin-bottom:6px">Resueltas recientemente</h2>${A.recientes.length ? `<div class="list">${A.recientes.map((r) => `
-      <div><div><b style="font-size:14px">${esc(r.nombre)}</b><div class="small">${solTxt(r)}${r.fecha ? ' · ' + fDate(r.fecha) : ''}</div></div>${estadoPill(r.estado)}</div>`).join('')}</div>` : '<div class="empty">Nada todavía.</div>'}</aside></div></main>`;
+      <div><div><b style="font-size:14px">${esc(r.nombre)}</b><div class="small">${solTxt(r)}${r.fecha ? ' · ' + fDate(r.fecha) : ''}</div>${r.estado === 'aprobada' && sePuedeDeshacer(r.tipo, r.fecha) ? `<div style="margin-top:6px">${btnDeshacer(r.id, r.nombre + ' · ' + solTxt(r) + (r.fecha ? ' · ' + fDate(r.fecha) : '') + ' · ' + r.costo + ' e-coins')}</div>` : ''}</div>${estadoPill(r.estado)}</div>`).join('')}</div>` : '<div class="empty">Nada todavía.</div>'}</aside></div></main>`;
 }
 
 function vAdminRegistrar() {
@@ -590,7 +595,7 @@ function vAdminHistorial() {
   return `${header()}<main><div><h1>Historial de movimientos</h1><p class="sub">Últimos 300 movimientos con quién los registró. Sirve de soporte para auditoría. Si algo se registró por error (mes o persona equivocada), usa <b>Anular</b>: se borra el registro y la persona recibe un aviso.</p></div>
     <section class="card p0"><div class="tbl-wrap">${h === null ? '<div class="empty"><span class="spin"></span></div>' : `<table style="min-width:760px"><thead><tr><th>Fecha</th><th>Persona</th><th>Movimiento</th><th>Mes logro</th><th class="n">E-coins</th><th>Sustento</th><th>Registró</th><th></th></tr></thead><tbody>
       ${h.map((m) => `<tr><td class="small">${fTs(m.created_at)}</td><td><b>${esc(m.nombre)}</b><div class="small">${esc(m.proceso)}</div></td><td>${esc(m.concepto_nombre || m.tipo.replace('_', ' '))}</td><td>${m.mes_logro ? fMes(m.mes_logro) : ''}</td>
-        <td class="n ${m.cantidad > 0 ? 'pos' : 'neg'}">${m.cantidad > 0 ? '+' : '−'}${Math.abs(m.cantidad)}</td><td class="small">${esc(m.sustento || '')}</td><td class="small">${esc(m.creado_por || '')}</td><td>${['ganancia', 'ajuste'].includes(m.tipo) ? `<button class="btn danger sm" data-act="anular-mov" data-id="${m.id}" data-txt="${esc(m.nombre + ' · ' + (m.concepto_nombre || 'Corrección') + (m.mes_logro ? ' · ' + fMes(m.mes_logro) : '') + ' · ' + (m.cantidad > 0 ? '+' : '−') + Math.abs(m.cantidad))}">Anular</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">Sin movimientos.</td></tr>'}
+        <td class="n ${m.cantidad > 0 ? 'pos' : 'neg'}">${m.cantidad > 0 ? '+' : '−'}${Math.abs(m.cantidad)}</td><td class="small">${esc(m.sustento || '')}</td><td class="small">${esc(m.creado_por || '')}</td><td>${m.solicitud_id && sePuedeDeshacer(m.tipo, m.solicitud_fecha) ? btnDeshacer(m.solicitud_id, m.nombre + ' · ' + (m.sustento || '') + ' · ' + Math.abs(m.cantidad) + ' e-coins') : ['ganancia', 'ajuste'].includes(m.tipo) ? `<button class="btn danger sm" data-act="anular-mov" data-id="${m.id}" data-txt="${esc(m.nombre + ' · ' + (m.concepto_nombre || 'Corrección') + (m.mes_logro ? ' · ' + fMes(m.mes_logro) : '') + ' · ' + (m.cantidad > 0 ? '+' : '−') + Math.abs(m.cantidad))}">Anular</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">Sin movimientos.</td></tr>'}
     </tbody></table>`}</div></section></main>`;
 }
 
@@ -762,6 +767,11 @@ document.addEventListener('submit', async (ev) => {
       toast(`${r.ok} registradas · ${r.descontadas} con descuento`);
       if (r.errores.length) { const box = $('#tard-res'); if (box) box.innerHTML = `<div class="err">${r.errores.map((e) => `${esc(e.documento || '')} ${esc(e.fecha || '')}: ${esc(traducir(e.error))}`).join('<br>')}</div>`; else toast(traducir(r.errores[0].error), true); }
     });
+  } else if (f.id === 'f-revertir') {
+    await busy(btn, async () => {
+      const r = await rpc('ec_admin_revertir', { p_token: S.token, p_id: Number(f.dataset.id), p_motivo: fd.get('motivo') });
+      closeModal(); toast(`Aprobación deshecha. E-coins devueltos (saldo: ${r.saldo})`); await refrescar(); render();
+    });
   } else if (f.id === 'f-anular') {
     await busy(btn, async () => {
       const r = await rpc('ec_admin_movimiento_anular', { p_token: S.token, p_id: Number(f.dataset.id), p_motivo: fd.get('motivo') });
@@ -891,6 +901,12 @@ document.addEventListener('click', async (ev) => {
           <b>Pega con Ctrl+V</b> o <u>haz clic para cargar</u> desde tu PC<br><span class="help">También puedes arrastrarlas aquí</span></label>
         <div class="thumbs" id="adj-thumbs"></div></div>
       <div class="row"><button class="btn danger" type="submit">Rechazar</button><button class="btn out" type="button" data-act="cerrar">Volver</button></div></form>`);
+  } else if (a === 'revertir') {
+    modal(`<h2>Deshacer aprobación</h2><p class="help" style="margin-top:-4px">${el.dataset.txt}</p>
+      <form class="stack" id="f-revertir" data-id="${el.dataset.id}"><p>La solicitud queda como <b>Deshecha</b>, se le devuelven los e-coins a la persona y recibe un aviso. Podrá volver a pedirla cuando quiera.</p>
+      <p class="help">Para canjes en dinero, úsalo solo si todavía no se ha pagado en nómina.</p>
+      <label class="f">Motivo (lo verá la persona)<input class="in" name="motivo" required minlength="3" placeholder="Ej.: lo pidió por error, lo quiere en enero"></label>
+      <div class="row"><button class="btn danger" type="submit">Deshacer aprobación</button><button class="btn out" type="button" data-act="cerrar">Volver</button></div></form>`);
   } else if (a === 'anular-mov') {
     modal(`<h2>Anular registro</h2><p class="help" style="margin-top:-4px">${el.dataset.txt}</p>
       <form class="stack" id="f-anular" data-id="${el.dataset.id}"><p>Úsalo solo para registros puestos por error. El movimiento se borra, el saldo se recalcula y la persona recibe un aviso.</p>
